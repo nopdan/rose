@@ -75,3 +75,24 @@ func TestRimePinyin(t *testing.T) {
 		t.Fatal("no entries imported")
 	}
 }
+
+func TestCustomText_UserPhraseImportStopsAtLiteral(t *testing.T) {
+	data := "你好,nh,1\r\n世界,ja,2"
+	entries, err := NewUserPhrase().Import(model.NewBytesSource("x.txt", []byte(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("got %d entries, want 2", len(entries))
+	}
+	want := []struct {
+		word, code string
+		rank       int
+	}{{"你好", "nh", 1}, {"世界", "ja", 2}}
+	for i, w := range want {
+		e := entries[i]
+		if e.Word != w.word || e.Code == nil || e.Code.String() != w.code || e.Rank != w.rank {
+			t.Errorf("entry %d = %q %v %d, want %q %q %d", i, e.Word, e.Code, e.Rank, w.word, w.code, w.rank)
+		}
+	}
+}

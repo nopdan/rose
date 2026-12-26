@@ -141,20 +141,26 @@ func (f *CustomText) Import(src model.Source) ([]*model.Entry, error) {
 		// 当前解析位置
 		pos := 0
 
-		for _, fieldCfg := range f.Fields {
+		for idx, fieldCfg := range f.Fields {
 			if pos >= len(line) {
 				break
 			}
 
+			// 紧随其后的字面量分隔符也是当前字段的结束位置
+			stopLit := ""
+			if idx+1 < len(f.Fields) && f.Fields[idx+1].Type == FieldTypeLiteral {
+				stopLit = f.Fields[idx+1].Literal
+			}
+
 			switch fieldCfg.Type {
 			case FieldTypeWord:
-				value, nextPos := f.extractField(line, pos, true)
+				value, nextPos := f.extractField(line, pos, true, stopLit)
 				entry.Word = value
 				pos = nextPos
 
 			case FieldTypePinyin:
 				stopOnSpace := fieldCfg.PinyinSeparator != " "
-				value, nextPos := f.extractField(line, pos, stopOnSpace)
+				value, nextPos := f.extractField(line, pos, stopOnSpace, stopLit)
 				value = strings.TrimSpace(value)
 				if value != "" {
 					value = f.stripAffix(value, fieldCfg.PinyinPrefix, fieldCfg.PinyinSuffix)
@@ -170,7 +176,7 @@ func (f *CustomText) Import(src model.Source) ([]*model.Entry, error) {
 				pos = nextPos
 
 			case FieldTypeCode:
-				value, nextPos := f.extractField(line, pos, true)
+				value, nextPos := f.extractField(line, pos, true, stopLit)
 				value = strings.TrimSpace(value)
 				if value != "" {
 					entry = entry.WithSimpleCode(value)
@@ -179,7 +185,7 @@ func (f *CustomText) Import(src model.Source) ([]*model.Entry, error) {
 				pos = nextPos
 
 			case FieldTypeFrequency:
-				value, nextPos := f.extractField(line, pos, true)
+				value, nextPos := f.extractField(line, pos, true, stopLit)
 				value = strings.TrimSpace(value)
 				if freq, err := strconv.Atoi(value); err == nil {
 					entry.Frequency = freq
@@ -187,7 +193,7 @@ func (f *CustomText) Import(src model.Source) ([]*model.Entry, error) {
 				pos = nextPos
 
 			case FieldTypeRank:
-				value, nextPos := f.extractField(line, pos, true)
+				value, nextPos := f.extractField(line, pos, true, stopLit)
 				value = strings.TrimSpace(value)
 				if rank, err := strconv.Atoi(value); err == nil {
 					entry.Rank = rank
@@ -229,9 +235,13 @@ func (f *CustomText) Import(src model.Source) ([]*model.Entry, error) {
 }
 
 // extractField 从指定位置提取下一个字段（查找下一个分隔符）
-func (f *CustomText) extractField(line string, start int, stopOnSpace bool) (string, int) {
+// stopLit 非空时，遇到该字面量分隔符也会结束当前字段
+func (f *CustomText) extractField(line string, start int, stopOnSpace bool, stopLit string) (string, int) {
 	end := start
 	for end < len(line) && line[end] != '\t' && (!stopOnSpace || line[end] != ' ') {
+		if stopLit != "" && strings.HasPrefix(line[end:], stopLit) {
+			break
+		}
 		end++
 	}
 	return line[start:end], end
